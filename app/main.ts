@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import fs from "fs";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
@@ -44,10 +45,15 @@ async function main() {
 
   if (!response.choices || response.choices.length === 0) {
     throw new Error("no choices in response");
-  } else {
-    const toolCall = response.choices[0].message.tool_calls?.[0].type == "function" ? response.choices[0].message.tool_calls[0] : undefined;
-    if (!toolCall) {
-      throw new Error("no tool call in response");
+  }
+
+  const message = response.choices[0].message;
+  const toolCalls = message.tool_calls;
+
+  if (toolCalls && toolCalls.length > 0) {
+    const toolCall = toolCalls[0];
+    if (toolCall.type !== "function") {
+      throw new Error("unsupported tool call type");
     }
     const functionCall = toolCall.function;
     if (!functionCall) {
@@ -60,15 +66,11 @@ async function main() {
     if (!argumentsObj.file_path) {
       throw new Error("file_path argument missing in function call");
     }
-    const fileReader = new FileReader();
-    fileReader.readAsText(argumentsObj.file_path);
-    console.log(fileReader.result)
+    const contents = fs.readFileSync(argumentsObj.file_path, "utf-8");
+    console.log(contents);
+  } else {
+    console.log(message.content);
   }
-
-  // You can use print statements as follows for debugging, they'll be visible when running tests.
-  console.error("Logs from your program will appear here!");
-
-  console.log(response.choices[0].message.content);
 }
 
 main();
