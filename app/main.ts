@@ -44,6 +44,25 @@ async function main() {
 
   if (!response.choices || response.choices.length === 0) {
     throw new Error("no choices in response");
+  } else {
+    const toolCall = response.choices[0].message.tool_calls?.[0].type == "function" ? response.choices[0].message.tool_calls[0] : undefined;
+    if (!toolCall) {
+      throw new Error("no tool call in response");
+    }
+    const functionCall = toolCall.function;
+    if (!functionCall) {
+      throw new Error("no function call in tool call");
+    }
+    if (functionCall.name !== "Read") {
+      throw new Error("unsupported tool call function");
+    }
+    const argumentsObj = JSON.parse(functionCall.arguments);
+    if (!argumentsObj.file_path) {
+      throw new Error("file_path argument missing in function call");
+    }
+    const fileReader = new FileReader();
+    fileReader.readAsText(argumentsObj.file_path);
+    console.log(fileReader.result)
   }
 
   // You can use print statements as follows for debugging, they'll be visible when running tests.
