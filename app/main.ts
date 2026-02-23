@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import fs from "fs";
+import * as child_process from "node:child_process";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
@@ -66,6 +67,23 @@ async function main() {
               }
             }
           }
+        },
+        {
+          type: "function",
+          function: {
+            name: "Bash",
+            description: "Execute a shell command",
+            parameters: {
+              type: "object",
+              required: ["command"],
+              properties: {
+                command: {
+                  type: "string",
+                  description: "The command to execute"
+                }
+              }
+            }
+          }
         }
       ],
     });
@@ -90,16 +108,23 @@ async function main() {
       }
 
       const argumentsObj = JSON.parse(functionCall.arguments);
-      if (!argumentsObj.file_path) {
-        throw new Error("file_path argument missing in function call");
+      if (typeof argumentsObj !== 'object') {
+        throw new Error("function call arguments must be a non-null object");
       }
+
       switch (functionCall.name) {
         case "Read":
+          if (!argumentsObj.file_path) {
+            throw new Error("file_path argument missing in function call");
+          }
           const fileContent = fs.readFileSync(argumentsObj.file_path, "utf-8");
           // Add the tool result to the messages
           messages.push({ role: "tool", tool_call_id: toolCall.id, content: fileContent });
           break;
         case "Write":
+          if (!argumentsObj.file_path) {
+            throw new Error("file_path argument missing in function call");
+          }
           if (!argumentsObj.content) {
             throw new Error("content argument missing in function call");
           }
@@ -107,6 +132,14 @@ async function main() {
           // Re-read the file and add the tool result to the messages
           const newContent = fs.readFileSync(argumentsObj.file_path, "utf-8");
           messages.push({ role: "tool", tool_call_id: toolCall.id, content: newContent });
+          break;
+        case "Bash":
+          if (!argumentsObj.command) {
+            throw new Error("command argument missing in function call");
+          }
+          const result = child_process.spawnSync(argumentsObj.command, { shell: true, encoding: 'utf-8' });
+          const content = result.stdout || result.stderr || "No output";
+          messages.push({ role: "tool", tool_call_id: toolCall.id, content });
           break;
         default:
           throw new Error("unsupported tool call function");
