@@ -45,6 +45,27 @@ async function main() {
               required: ["file_path"]
             }
           }
+        },
+        {
+          type: "function",
+          function: {
+            name: "Write",
+            description: "Write content to a file",
+            parameters: {
+              type: "object",
+              required: ["file_path", "content"],
+              properties: {
+                file_path: {
+                  type: "string",
+                  description: "The path of the file to write to"
+                },
+                content: {
+                  type: "string",
+                  description: "The content to write to the file"
+                }
+              }
+            }
+          }
         }
       ],
     });
@@ -67,16 +88,29 @@ async function main() {
       if (!functionCall) {
         throw new Error("no function call in tool call");
       }
-      if (functionCall.name !== "Read") {
-        throw new Error("unsupported tool call function");
-      }
+
       const argumentsObj = JSON.parse(functionCall.arguments);
       if (!argumentsObj.file_path) {
         throw new Error("file_path argument missing in function call");
       }
-      const content = fs.readFileSync(argumentsObj.file_path, "utf-8");
-      // Add the tool result to the messages
-      messages.push({ role: "tool", tool_call_id: toolCall.id, content: content });
+      switch (functionCall.name) {
+        case "Read":
+          const fileContent = fs.readFileSync(argumentsObj.file_path, "utf-8");
+          // Add the tool result to the messages
+          messages.push({ role: "tool", tool_call_id: toolCall.id, content: fileContent });
+          break;
+        case "Write":
+          if (!argumentsObj.content) {
+            throw new Error("content argument missing in function call");
+          }
+          fs.writeFileSync(argumentsObj.file_path, argumentsObj.content, "utf-8");
+          // Re-read the file and add the tool result to the messages
+          const newContent = fs.readFileSync(argumentsObj.file_path, "utf-8");
+          messages.push({ role: "tool", tool_call_id: toolCall.id, content: newContent });
+          break;
+        default:
+          throw new Error("unsupported tool call function");
+      }
     } else {
       // No tool calls -> print to stdout and end loop
       console.log(message.content);
